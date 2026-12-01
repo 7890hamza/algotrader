@@ -162,6 +162,7 @@ import { useReplayStore } from "@/stores/replayStore";
 import { CmeNapLink } from "@/utils/chart/cmeNapLink";
 import { DailyCandleLink } from "@/utils/chart/dailyCandleLink";
 import { GexLink } from "@/utils/chart/gexLink";
+import { PerpLineLink } from "@/utils/chart/perpLineLink";
 import DrawingToolbar from "@/components/Chart/DrawingToolbar.vue";
 import { DrawingController } from "@/utils/chart/drawingController";
 import type { DrawKind, Drawing } from "@/utils/chart/drawings";
@@ -249,6 +250,7 @@ interface ChartAreaData {
   cmeNapLink: CmeNapLink | null;
   dailyCandleLink: DailyCandleLink | null;
   gexLink: GexLink | null;
+  perpLineLink: PerpLineLink | null;
   rtSelected: RetraceDrawing | null;
   drawTool: DrawingController | null;
   drState: { tool: DrawKind | null; selected: Drawing | null; count: number; hidden: boolean; magnet: boolean };
@@ -334,6 +336,7 @@ export default defineComponent({
       cmeNapLink: null,
       dailyCandleLink: null,
       gexLink: null,
+      perpLineLink: null,
       rtSelected: null,
       drawTool: null,
       drState: { tool: null, selected: null, count: 0, hidden: false, magnet: true },
@@ -519,6 +522,14 @@ export default defineComponent({
         cursorMs: () => (IS_REPLAY ? useReplayStore().cursorMs : Number.POSITIVE_INFINITY),
         onChange: () => { if (IS_REPLAY) this.replayExtras(); },
       }));
+      this.perpLineLink = markRaw(new PerpLineLink({
+        getSeries: () => this.ohlcSeriesRef,
+        symbol: () => this.currentMarketStore.symbol,
+        exchange: () => this.currentMarketStore.exchange,
+        candles: () => this.candlesticksStore.data,
+        barMinutes: () => TIMEFRAME_TO_MINUTES[this.currentChartSessionKey().timeframe as TimeframeCode] ?? 1,
+        replay: IS_REPLAY,
+      }));
       this.gexLink = markRaw(new GexLink({
         getSeries: () => this.ohlcSeriesRef,
         symbol: () => this.currentMarketStore.symbol,
@@ -586,6 +597,7 @@ export default defineComponent({
     this.cmeNapLink?.destroy();
     this.dailyCandleLink?.destroy();
     this.gexLink?.destroy();
+    this.perpLineLink?.destroy();
     const chartContainer = this.getChartContainer();
     if (chartContainer) {
       chartContainer.removeEventListener("wheel", this.onWheelPassive);
@@ -761,6 +773,7 @@ export default defineComponent({
       this.retraceTool?.setSymbol(symbol);
       this.drawTool?.setSymbol(symbol);
       this.gexLink?.refresh();
+      this.perpLineLink?.refresh();
       if (symbol) {
         void fetchBrokerSymbolSpec(symbol).then((spec) => this.positionTool?.setBrokerSpec(symbol, spec));
       }
@@ -925,6 +938,7 @@ export default defineComponent({
       this.gamePlanLink?.syncSeries();
       this.dailyCandleLink?.syncSeries();
       this.gexLink?.syncSeries();
+      this.perpLineLink?.syncSeries();
       this.backtestOverlayTarget = paneHtmlElement
         ? getOrCreatePaneOverlayWrapper(paneHtmlElement)
         : null;
@@ -1020,6 +1034,7 @@ export default defineComponent({
       this.cmeNapLink?.refresh(false);
       this.drawTool?.refresh();
       this.gexLink?.redraw();
+      this.perpLineLink?.redraw();
       void this.syncBacktestOverlayTarget();
       this.refreshBacktestMarkers();
 
@@ -1044,6 +1059,7 @@ export default defineComponent({
         this.gamePlanLink?.reattach();
         this.dailyCandleLink?.reattach();
         this.gexLink?.reattach();
+        this.perpLineLink?.reattach();
       }
       this.replayExtras();
       if (scrollToCursor || replay.playing) this.scrollToRealTime();

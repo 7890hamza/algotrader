@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from .gap import NORMAL_WINDOW_MIN, lag_text, normal_gap
 from .hl import MAX_CANDLES, Coin, InfoClient, closed_minutes, tick_size
 
 log = logging.getLogger("hyperliquid-service")
@@ -46,6 +47,19 @@ class Accessor:
             return None
         r.raise_for_status()
         return r.json()
+
+    async def recent(
+        self, symbol: str, start_ms: int, exchange: str | None = None
+    ) -> list[tuple[int, float]]:
+        """(minute, close) for the 1-minute candles since start_ms."""
+        params: dict[str, Any] = {"timeframe": "M1", "start_ms": start_ms}
+        if exchange:
+            params["exchange"] = exchange
+        r = await self.client.get(f"{self.base}/candles/{symbol}", params=params)
+        if r.status_code == 404:
+            return []
+        r.raise_for_status()
+        return [(int(c["timestamp_ms"]), float(c["close"])) for c in r.json()]
 
     async def write(self, symbol: str, candles: list[dict[str, float]]) -> int:
         if not candles:
@@ -104,7 +118,11 @@ class Syncer:
         return written
 
     async def compare(self) -> list[dict[str, Any]]:
-        """Hyperliquid price vs the futures it tracks (last stored 1-minute close)."""
+        """Hyperliquid price vs the futures it tracks (last stored 1-minute close).
+
+        Also the lag an agent can read: gap_pts = futures - perp now, normal_gap_pts = the median gap
+        over the last 120 shared minutes, lag_pts = gap - normal (> 0: perp below its usual spot).
+        """
         out = []
         for c in self.coins:
             m = self.ctx.get(c.coin, {})
@@ -113,11 +131,27 @@ class Syncer:
             row = {"coin": c.coin, "symbol": c.symbol, "hl_mid": hl, "hl_mark": m.get("markPx"),
                    "hl_oracle": m.get("oraclePx"), "funding_1h": m.get("funding"),
                    "futures": c.compare or None, "futures_close": None, "futures_time_ms": None,
-                   "diff_pts": None, "diff_pct": None}
+                   "diff_pts": None, "diff_pct": None,
+                   "gap_pts": None, "normal_gap_pts": None, "normal_minutes": 0,
+                   "lag_pts": None, "lag_text": None}
             if fut and hl:
                 f = float(fut["close"])
                 row.update(futures_close=f, futures_time_ms=int(fut["timestamp_ms"]),
                            diff_pts=round(hl - f, 2), diff_pct=round((hl / f - 1) * 100, 3))
+                try:
+                    start = int(fut["timestamp_ms"]) - NORMAL_WINDOW_MIN * MINUTE
+                    fut_m1 = await self.acc.recent(c.compare, start)
+                    perp_m1 = await self.acc.recent(c.symbol, start, EXCHANGE)
+                    ng = normal_gap(fut_m1, perp_m1)
+                except Exception as exc:  # the lag is extra: never break /compare over it
+                    log.warning("normal gap for %s failed: %s", c.symbol, exc)
+                    ng = None
+                if ng:
+                    gap = f - float(hl)
+                    lag = gap - ng[0]
+                    row.update(gap_pts=round(gap, 2), normal_gap_pts=round(ng[0], 2),
+                               normal_minutes=ng[1], lag_pts=round(lag, 2),
+                               lag_text=lag_text(lag, c.symbol))
             out.append(row)
         return out
 

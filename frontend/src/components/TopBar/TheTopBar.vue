@@ -33,6 +33,16 @@
 
     <n-button
       round
+      class="game-plan-button perp-button"
+      :class="{ 'perp-button--active': perpLineStore.visible }"
+      data-testid="topbar-perp"
+      :title="perpLineStore.visible && perpLineStore.status ? perpLineStore.status : 'Perp: ES vs Hyperliquid SP500 / NQ vs XYZ100 price lines, and the purple I showing how far the perp is from its usual spot'"
+      :aria-pressed="perpLineStore.visible"
+      @click="perpLineStore.toggle()"
+    >Perp</n-button>
+
+    <n-button
+      round
       class="game-plan-button daily-candle-button"
       :class="{ 'daily-candle-button--active': dailyCandleStore.visible }"
       data-testid="topbar-daily-candle"
@@ -216,6 +226,7 @@ import { HandRightOutline, ResizeOutline } from '@/icons';
 import { useCurrentMarketStore } from '@/stores/currentMarketStore';
 import { useDomStore } from '@/stores/domStore';
 import { useCmeNapStore } from '@/stores/cmeNapStore';
+import { usePerpLineStore } from '@/stores/perpLineStore';
 import { useDailyCandleStore } from '@/stores/dailyCandleStore';
 import { useGexStore } from '@/stores/gexStore';
 import { useGamePlanStore } from '@/stores/gamePlanStore';
@@ -258,6 +269,7 @@ const currentMarketStore = useCurrentMarketStore();
 const modalStore = useModalStore();
 const gamePlanStore = useGamePlanStore();
 const cmeNapStore = useCmeNapStore();
+const perpLineStore = usePerpLineStore();
 const dailyCandleStore = useDailyCandleStore();
 const gexStore = useGexStore();
 const domStore = useDomStore();
@@ -304,6 +316,7 @@ function toggleMode(mode: ChartInteractionMode): void {
 .position-button--retrace { color: #e9c46a; }
 .game-plan-button--active { color: #e9c46a; background: rgba(233, 196, 106, 0.15); }
 .cme-nap-button--active { color: #c9a6ff; background: rgba(176, 124, 255, 0.16); }
+.perp-button--active { color: #f5c518; background: rgba(245, 197, 24, 0.14); }
 .daily-candle-button--active { color: #f0c27a; background: rgba(227, 163, 61, 0.16); }
 .gex-button--active { color: #7fd8a8; background: rgba(47, 182, 124, 0.16); }
 .dc-who { display: inline-flex; align-self: center; gap: 2px; padding: 2px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }

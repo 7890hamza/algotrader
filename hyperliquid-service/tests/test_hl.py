@@ -58,6 +58,13 @@ class FakeAcc:
         self.written.append((s, candles))
         return len(candles)
 
+    async def recent(self, s, start_ms, exchange=None):
+        # 30 minutes: NQ sits 125 points above XYZ100, plus one odd minute
+        base = 1794771240000 - 29 * 60000
+        if s == "NQ":
+            return [(base + k * 60000, 27850.0) for k in range(30)]
+        return [(base + k * 60000, 27725.0 if k != 5 else 27700.0) for k in range(30)]
+
 
 def _info(n_minutes=10):
     async def post(body):
@@ -88,3 +95,16 @@ def test_sync_creates_market_writes_and_compares():
     row = asyncio.run(s.compare())[0]
     assert row["hl_mid"] == 27722.5 and row["futures_close"] == 27850.0
     assert row["diff_pts"] == round(27722.5 - 27850.0, 2)
+
+
+def test_compare_reports_the_lag_against_the_normal_gap():
+    from app.gap import lag_text, normal_gap
+    s = Syncer(_info(), FakeAcc(), [Coin("xyz:XYZ100", "XYZ100", "NQ")], backfill_days=0.01)
+    asyncio.run(s.ensure_markets())
+    row = asyncio.run(s.compare())[0]
+    # normal gap 125 (the median ignores the odd minute); now 27850 - 27722.5 = 127.5 -> 2.5 behind
+    assert row["normal_gap_pts"] == 125.0 and row["normal_minutes"] == 30
+    assert row["gap_pts"] == 127.5 and row["lag_pts"] == 2.5
+    assert row["lag_text"].startswith("in step")  # under 4 points is in step on the Nasdaq
+    assert lag_text(2.78, "SP500") == "perp 2.78 pts below normal · futures ahead ▲"
+    assert normal_gap([(1, 2.0)] * 5, [(1, 1.0)]) is None
