@@ -6,7 +6,7 @@ import { getStoredState, setStoredState } from '@/utils/localStorage';
 
 import type { ManagedSeriesApi } from './ChartManager';
 import {
-  BOOKMARK_COLOR, COLORS, distToSegment, logicalToTime, magnet, newId, pointValue, rayEnd, timeToLogical, touches, touchInfo, TWO_POINT,
+  BOOKMARK_COLOR, candleStats, COLORS, rangeStats, distToSegment, logicalToTime, magnet, newId, pointValue, rayEnd, timeToLogical, touches, touchInfo, TWO_POINT,
   type DPoint, type DrawKind, type Drawing,
 } from './drawings';
 
@@ -79,6 +79,16 @@ class DrawingPrimitive implements ISeriesPrimitive<Time> {
     }
     if (d.kind === 'hray') { s.segs.push([ax, ay, W, ay]); return s; }
     if (d.kind === 'vline') { s.segs.push([ax, 0, ax, H]); s.handles[0].y = Math.max(20, Math.min(H - 20, ay)); return s; }
+    if (d.kind === 'candle') {
+      const bar = this.barAt(d.a.t);
+      if (!bar) return null;
+      const yh = this.y(bar.h); const yl = this.y(bar.l); const nx = this.x(bar.t + this.barMs);
+      if (yh === null || yl === null) return null;
+      const half = Math.max(5, Math.min(30, nx !== null ? Math.abs(nx - ax) * 0.6 : 8));
+      s.box = { x0: ax - half, y0: yh - 3, x1: ax + half, y1: yl + 3 };
+      s.handles = [];
+      return s;
+    }
     if (d.kind === 'text') {
       const w = Math.max(30, (d.text ?? '').length * 7.5 + 14);
       s.box = { x0: ax, y0: ay - 22, x1: ax + w, y1: ay };
@@ -90,7 +100,7 @@ class DrawingPrimitive implements ISeriesPrimitive<Time> {
     s.handles.push({ part: 'b', x: bx, y: by });
     if (d.kind === 'trend') s.segs.push([ax, ay, bx, by]);
     else if (d.kind === 'ray') { const [ex, ey] = rayEnd(ax, ay, bx, by, W); s.segs.push([ax, ay, ex, ey]); }
-    else if (d.kind === 'rect') {
+    else if (d.kind === 'rect' || d.kind === 'range') {
       const x0 = Math.min(ax, bx); const x1 = Math.max(ax, bx); const y0 = Math.min(ay, by); const y1 = Math.max(ay, by);
       s.box = { x0, y0, x1, y1 };
       s.segs.push([x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]);
@@ -124,6 +134,8 @@ class DrawingPrimitive implements ISeriesPrimitive<Time> {
         if (d !== this.preview) this.shapes.push(s);
         const sel = d.id === this.selectedId || d === this.preview;
         ctx.strokeStyle = d.color; ctx.lineWidth = sel ? 2.5 : 2; ctx.setLineDash(d.dashed ? [6, 5] : []);
+        if (d.kind === 'range' && s.box && d.b) { this.drawRange(ctx, s.box, d, sel); continue; }
+        if (d.kind === 'candle' && s.box) { this.drawCandle(ctx, s.box, d, sel); continue; }
         if (d.kind === 'rect' && s.box) {
           ctx.fillStyle = `${d.color}22`; ctx.fillRect(s.box.x0, s.box.y0, s.box.x1 - s.box.x0, s.box.y1 - s.box.y0);
         }
@@ -156,6 +168,78 @@ class DrawingPrimitive implements ISeriesPrimitive<Time> {
         }
       }
     });
+  }
+
+  barAt(t: number): DrawBar | null {
+    let best: DrawBar | null = null; let gap = Infinity;
+    for (const b of this.bars) { const g = Math.abs(b.t - t); if (g < gap) { gap = g; best = b; } }
+    return best && gap <= this.barMs ? best : null;
+  }
+
+  /** Range: shaded box, 0 / 0.5 / 1 lines, an arrow from start to end, and the numbers card. */
+  private drawRange(ctx: CanvasRenderingContext2D, box: { x0: number; y0: number; x1: number; y1: number }, d: Drawing, sel: boolean): void {
+    const a = d.a; const b = d.b as DPoint;
+    const st = rangeStats(a, b, this.times, this.barMs, this.symbol);
+    const tone = st.up ? '#26a69a' : '#ef5350';
+    const { x0, y0, x1, y1 } = box; const w = x1 - x0;
+    ctx.fillStyle = `${tone}1f`; ctx.fillRect(x0, y0, w, y1 - y0);
+    ctx.strokeStyle = tone; ctx.lineWidth = sel ? 1.6 : 1.2; ctx.setLineDash([]);
+    ctx.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, y1 - y0 - 1);
+    // 0 / 0.5 / 1 levels, measured from the first click
+    ctx.font = FONT; ctx.textBaseline = 'middle';
+    for (const [lv, dash] of [[0, false], [0.5, true], [1, false]] as const) {
+      const price = a.p + (b.p - a.p) * lv; const y = this.y(price);
+      if (y === null) continue;
+      ctx.strokeStyle = lv === 0.5 ? `${tone}cc` : tone; ctx.setLineDash(dash ? [4, 4] : []);
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+      ctx.fillStyle = tone; ctx.textAlign = 'right';
+      ctx.fillText(`${lv}  ${fmt(price)}`, x0 - 4, y);
+    }
+    ctx.setLineDash([]);
+    // arrow down the middle, start → end
+    const ya = this.y(a.p); const yb = this.y(b.p); const mx = (x0 + x1) / 2;
+    if (ya !== null && yb !== null) {
+      ctx.strokeStyle = tone; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(mx, ya); ctx.lineTo(mx, yb); ctx.stroke();
+      const dir = yb < ya ? 1 : -1;
+      ctx.fillStyle = tone; ctx.beginPath(); ctx.moveTo(mx, yb); ctx.lineTo(mx - 5, yb + 8 * dir); ctx.lineTo(mx + 5, yb + 8 * dir); ctx.closePath(); ctx.fill();
+    }
+    this.drawLabel(ctx, mx, st.up ? y0 - 6 : y1 + 6, st.up ? 'above' : 'below', st.lines, tone);
+    if (sel) {
+      for (const h of [{ x: this.x(a.t), y: ya }, { x: this.x(b.t), y: yb }]) {
+        if (h.x === null || h.y === null) continue;
+        ctx.fillStyle = '#131722'; ctx.strokeStyle = tone; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, HANDLE, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+
+  /** Candle: bracket around one candle and its range, body, wicks and size vs recent candles. */
+  private drawCandle(ctx: CanvasRenderingContext2D, box: { x0: number; y0: number; x1: number; y1: number }, d: Drawing, sel: boolean): void {
+    const bar = this.barAt(d.a.t);
+    if (!bar) return;
+    const i = this.bars.indexOf(bar);
+    const st = candleStats(bar, this.bars.slice(Math.max(0, i - 20), i), this.symbol);
+    const tone = st.up ? '#26a69a' : '#ef5350';
+    ctx.strokeStyle = sel ? '#f5c518' : tone; ctx.lineWidth = sel ? 2 : 1.4; ctx.setLineDash([3, 3]);
+    ctx.strokeRect(box.x0 + 0.5, box.y0 + 0.5, box.x1 - box.x0 - 1, box.y1 - box.y0 - 1);
+    ctx.setLineDash([]);
+    this.drawLabel(ctx, (box.x0 + box.x1) / 2, box.y0 - 6, 'above', st.lines, tone);
+  }
+
+  /** Dark rounded card of text lines centred on x, sitting above or below y (flips if off-screen). */
+  private drawLabel(ctx: CanvasRenderingContext2D, x: number, y: number, side: 'above' | 'below', lines: string[], tone: string): void {
+    ctx.font = FONT;
+    const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16; const lh = 16; const h = lines.length * lh + 8;
+    const W = ctx.canvas.width / (window.devicePixelRatio || 1); const H = ctx.canvas.height / (window.devicePixelRatio || 1);
+    let top = side === 'above' ? y - h : y;
+    if (top < 2) top = Math.min(H - h - 2, y + 12);
+    if (top + h > H - 2) top = Math.max(2, y - h - 12);
+    const left = Math.max(2, Math.min(W - w - 2, x - w / 2));
+    ctx.fillStyle = 'rgba(19, 23, 34, 0.92)'; ctx.strokeStyle = tone; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(left, top, w, h, 5); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    lines.forEach((l, k) => { ctx.fillStyle = k === 0 ? tone : '#d1d4dc'; ctx.fillText(l, left + 8, top + 5 + k * lh); });
   }
 
   private drawMagnifier(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
@@ -358,7 +442,7 @@ export class DrawingController {
     if (e.key === 'Escape') { if (this.tool) this.setTool(null); else if (this.prim.selectedId) { this.prim.selectedId = null; this.render(); } return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && this.prim.selectedId) { e.preventDefault(); this.removeSelected(); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
-      const k: Record<string, DrawKind> = { t: 'trend', h: 'hline', j: 'hray', v: 'vline', r: 'rect', b: 'bookmark' };
+      const k: Record<string, DrawKind> = { t: 'trend', h: 'hline', j: 'hray', v: 'vline', r: 'rect', b: 'bookmark', m: 'range', c: 'candle' };
       const kind = k[e.key.toLowerCase()];
       if (kind) { e.preventDefault(); this.setTool(kind); }
     }

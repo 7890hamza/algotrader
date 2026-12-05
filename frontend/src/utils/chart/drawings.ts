@@ -4,7 +4,7 @@
  * kept per symbol.
  */
 
-export type DrawKind = 'trend' | 'ray' | 'hline' | 'hray' | 'vline' | 'rect' | 'text' | 'bookmark';
+export type DrawKind = 'trend' | 'ray' | 'hline' | 'hray' | 'vline' | 'rect' | 'range' | 'candle' | 'text' | 'bookmark';
 export interface DPoint { t: number; p: number }
 export interface Drawing {
   id: string;
@@ -16,7 +16,7 @@ export interface Drawing {
   text?: string;
 }
 
-export const TWO_POINT: readonly DrawKind[] = ['trend', 'ray', 'rect'];
+export const TWO_POINT: readonly DrawKind[] = ['trend', 'ray', 'rect', 'range'];
 export const COLORS = ['#4c9ffe', '#f0b429', '#2fb67c', '#e5534b', '#b07cff', '#e6e9ef'] as const;
 
 export const TOOLS: readonly { kind: DrawKind; label: string; key: string }[] = [
@@ -26,6 +26,8 @@ export const TOOLS: readonly { kind: DrawKind; label: string; key: string }[] = 
   { kind: 'hray', label: 'Horizontal ray (from a point to the right)', key: 'Alt+J' },
   { kind: 'vline', label: 'Vertical line', key: 'Alt+V' },
   { kind: 'rect', label: 'Rectangle', key: 'Alt+R' },
+  { kind: 'range', label: 'Range: measure points, %, $, bars and time between two clicks', key: 'Alt+M' },
+  { kind: 'candle', label: 'Candle: click a candle to measure its range, body and wicks', key: 'Alt+C' },
   { kind: 'text', label: 'Text note', key: '' },
   { kind: 'bookmark', label: 'Price bookmark: drag the magnifier up / down to look at a price (Alt+B)', key: 'Alt+B' },
 ];
@@ -114,4 +116,54 @@ export function magnet(price: number, bar: { o: number; h: number; l: number; c:
   let best = price; let bd = maxDist;
   for (const v of [bar.o, bar.h, bar.l, bar.c]) { const d = Math.abs(v - price); if (d <= bd) { bd = d; best = v; } }
   return best;
+}
+
+// ---- measuring ---------------------------------------------------------------------------------
+const money = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
+const pts = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** "45m", "2h 10m", "3d 4h" */
+export function spanText(ms: number): string {
+  const m = Math.round(Math.abs(ms) / 60_000);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60); const r = m % 60;
+  if (h < 24) return r ? `${h}h ${r}m` : `${h}h`;
+  const d = Math.floor(h / 24); const rh = h % 24;
+  return rh ? `${d}d ${rh}h` : `${d}d`;
+}
+
+/** What a Range drawing says: move from a to b in points, %, dollars, bars and time. */
+export function rangeStats(a: DPoint, b: DPoint, times: readonly number[], barMs: number, symbol: string | null):
+  { up: boolean; lines: string[] } {
+  const move = b.p - a.p; const up = move >= 0;
+  const pct = a.p ? (move / a.p) * 100 : 0;
+  const bars = Math.round(Math.abs(timeToLogical(times, barMs, b.t) - timeToLogical(times, barMs, a.t)));
+  const usd = pointValue(symbol).map((v) => `${money(Math.abs(move) * v.usd)} ${v.label}`).join(' · ');
+  return {
+    up,
+    lines: [
+      `${up ? '+' : '−'}${pts(Math.abs(move))} pts  (${up ? '+' : '−'}${Math.abs(pct).toFixed(2)}%)`,
+      ...(usd ? [`${usd} per contract`] : []),
+      `${bars} bar${bars === 1 ? '' : 's'} · ${spanText(b.t - a.t)}`,
+    ],
+  };
+}
+
+/** What a Candle measurement says: full range, body, wicks, dollars and size vs the last 20 candles. */
+export function candleStats(bar: { o: number; h: number; l: number; c: number }, before: readonly { h: number; l: number }[], symbol: string | null):
+  { up: boolean; lines: string[] } {
+  const range = bar.h - bar.l; const body = Math.abs(bar.c - bar.o);
+  const top = bar.h - Math.max(bar.o, bar.c); const bottom = Math.min(bar.o, bar.c) - bar.l;
+  const prev = before.slice(-20);
+  const avg = prev.length ? prev.reduce((s, b) => s + (b.h - b.l), 0) / prev.length : 0;
+  const usd = pointValue(symbol).map((v) => `${money(range * v.usd)} ${v.label}`).join(' · ');
+  const vs = avg > 0 ? `${(range / avg).toFixed(1)}× the last ${prev.length} candles (avg ${pts(avg)})` : '';
+  return {
+    up: bar.c >= bar.o,
+    lines: [
+      `Range ${pts(range)} pts${usd ? `  ·  ${usd}` : ''}`,
+      `Body ${pts(body)} · top wick ${pts(top)} · bottom wick ${pts(bottom)}`,
+      ...(vs ? [vs] : []),
+    ],
+  };
 }
