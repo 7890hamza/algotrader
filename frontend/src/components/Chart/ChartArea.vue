@@ -163,6 +163,7 @@ import { CmeNapLink } from "@/utils/chart/cmeNapLink";
 import { DailyCandleLink } from "@/utils/chart/dailyCandleLink";
 import { GexLink } from "@/utils/chart/gexLink";
 import { PerpLineLink } from "@/utils/chart/perpLineLink";
+import { TickLadderLink } from "@/utils/chart/tickLadderLink";
 import DrawingToolbar from "@/components/Chart/DrawingToolbar.vue";
 import { DrawingController } from "@/utils/chart/drawingController";
 import type { DrawKind, Drawing } from "@/utils/chart/drawings";
@@ -251,6 +252,7 @@ interface ChartAreaData {
   dailyCandleLink: DailyCandleLink | null;
   gexLink: GexLink | null;
   perpLineLink: PerpLineLink | null;
+  tickLadderLink: TickLadderLink | null;
   rtSelected: RetraceDrawing | null;
   drawTool: DrawingController | null;
   drState: { tool: DrawKind | null; selected: Drawing | null; count: number; hidden: boolean; magnet: boolean };
@@ -337,6 +339,7 @@ export default defineComponent({
       dailyCandleLink: null,
       gexLink: null,
       perpLineLink: null,
+      tickLadderLink: null,
       rtSelected: null,
       drawTool: null,
       drState: { tool: null, selected: null, count: 0, hidden: false, magnet: true },
@@ -530,6 +533,13 @@ export default defineComponent({
         barMinutes: () => TIMEFRAME_TO_MINUTES[this.currentChartSessionKey().timeframe as TimeframeCode] ?? 1,
         replay: IS_REPLAY,
       }));
+      this.tickLadderLink = markRaw(new TickLadderLink({
+        getSeries: () => this.ohlcSeriesRef,
+        symbol: () => this.currentMarketStore.symbol,
+        minMove: () => this.currentMarketMinMove,
+        candles: () => this.candlesticksStore.data,
+        replay: IS_REPLAY,
+      }));
       this.gexLink = markRaw(new GexLink({
         getSeries: () => this.ohlcSeriesRef,
         symbol: () => this.currentMarketStore.symbol,
@@ -598,6 +608,7 @@ export default defineComponent({
     this.dailyCandleLink?.destroy();
     this.gexLink?.destroy();
     this.perpLineLink?.destroy();
+    this.tickLadderLink?.destroy();
     const chartContainer = this.getChartContainer();
     if (chartContainer) {
       chartContainer.removeEventListener("wheel", this.onWheelPassive);
@@ -774,6 +785,7 @@ export default defineComponent({
       this.drawTool?.setSymbol(symbol);
       this.gexLink?.refresh();
       this.perpLineLink?.refresh();
+      this.tickLadderLink?.refresh();
       if (symbol) {
         void fetchBrokerSymbolSpec(symbol).then((spec) => this.positionTool?.setBrokerSpec(symbol, spec));
       }
@@ -939,6 +951,7 @@ export default defineComponent({
       this.dailyCandleLink?.syncSeries();
       this.gexLink?.syncSeries();
       this.perpLineLink?.syncSeries();
+      this.tickLadderLink?.syncSeries();
       this.backtestOverlayTarget = paneHtmlElement
         ? getOrCreatePaneOverlayWrapper(paneHtmlElement)
         : null;
@@ -1035,6 +1048,7 @@ export default defineComponent({
       this.drawTool?.refresh();
       this.gexLink?.redraw();
       this.perpLineLink?.redraw();
+      this.tickLadderLink?.redraw();
       void this.syncBacktestOverlayTarget();
       this.refreshBacktestMarkers();
 
@@ -1060,6 +1074,7 @@ export default defineComponent({
         this.dailyCandleLink?.reattach();
         this.gexLink?.reattach();
         this.perpLineLink?.reattach();
+        this.tickLadderLink?.reattach();
       }
       this.replayExtras();
       if (scrollToCursor || replay.playing) this.scrollToRealTime();
@@ -1089,6 +1104,7 @@ export default defineComponent({
         close: candle.close,
         volume: candle.volume,
       });
+      this.tickLadderLink?.redraw();
       this.refreshBacktestMarkers();
     },
 

@@ -43,6 +43,16 @@
 
     <n-button
       round
+      class="game-plan-button ticks-button"
+      :class="{ 'ticks-button--active': tickLadderStore.visible }"
+      data-testid="topbar-ticks"
+      :title="tickLadderStore.visible && tickLadderStore.status ? tickLadderStore.status : 'Ticks: rungs every 0.25 pt beside the price, a trail of each live tick step, and ticks since the candle opened in points and dollars'"
+      :aria-pressed="tickLadderStore.visible"
+      @click="tickLadderStore.toggle()"
+    >Ticks</n-button>
+
+    <n-button
+      round
       class="game-plan-button daily-candle-button"
       :class="{ 'daily-candle-button--active': dailyCandleStore.visible }"
       data-testid="topbar-daily-candle"
@@ -227,6 +237,7 @@ import { useCurrentMarketStore } from '@/stores/currentMarketStore';
 import { useDomStore } from '@/stores/domStore';
 import { useCmeNapStore } from '@/stores/cmeNapStore';
 import { usePerpLineStore } from '@/stores/perpLineStore';
+import { useTickLadderStore } from '@/stores/tickLadderStore';
 import { useDailyCandleStore } from '@/stores/dailyCandleStore';
 import { useGexStore } from '@/stores/gexStore';
 import { useGamePlanStore } from '@/stores/gamePlanStore';
@@ -270,6 +281,7 @@ const modalStore = useModalStore();
 const gamePlanStore = useGamePlanStore();
 const cmeNapStore = useCmeNapStore();
 const perpLineStore = usePerpLineStore();
+const tickLadderStore = useTickLadderStore();
 const dailyCandleStore = useDailyCandleStore();
 const gexStore = useGexStore();
 const domStore = useDomStore();
@@ -317,6 +329,7 @@ function toggleMode(mode: ChartInteractionMode): void {
 .game-plan-button--active { color: #e9c46a; background: rgba(233, 196, 106, 0.15); }
 .cme-nap-button--active { color: #c9a6ff; background: rgba(176, 124, 255, 0.16); }
 .perp-button--active { color: #f5c518; background: rgba(245, 197, 24, 0.14); }
+.ticks-button--active { color: #26a69a; background: rgba(38, 166, 154, 0.14); }
 .daily-candle-button--active { color: #f0c27a; background: rgba(227, 163, 61, 0.16); }
 .gex-button--active { color: #7fd8a8; background: rgba(47, 182, 124, 0.16); }
 .dc-who { display: inline-flex; align-self: center; gap: 2px; padding: 2px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
