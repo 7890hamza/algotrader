@@ -118,3 +118,12 @@ class MarketWatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(started, ["NQ"])
         self.assertIn(2, service._state_by_id)
         self.assertIsNone(service._add_market(nq))  # tracked once only
+
+
+def test_hyperliquid_markets_are_left_to_their_own_service():
+    from main import broker_fed
+
+    assert broker_fed({"symbol": "ES", "exchange": "CME"})
+    assert broker_fed({"symbol": "NQ"})
+    assert not broker_fed({"symbol": "XYZ100", "exchange": "HYPERLIQUID"})
+    assert not broker_fed({"symbol": "SP500", "exchange": "hyperliquid"})

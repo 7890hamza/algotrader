@@ -19,6 +19,14 @@ from app.market_hours import (
 from app.stream_consumer import StreamConsumer
 from redis.asyncio import Redis
 
+# Markets another service fills (Hyperliquid perps come from hyperliquid-service), so the broker
+# never has them: asking MT5 for them only fails with "Unknown MT5 symbol".
+OTHER_FEEDS = frozenset({"HYPERLIQUID"})
+
+
+def broker_fed(market: Dict[str, Any]) -> bool:
+    return str(market.get("exchange") or "").upper() not in OTHER_FEEDS
+
 
 @dataclass
 class SymbolRuntimeState:
@@ -127,7 +135,7 @@ class IngestionService:
             decode_responses=False,
             socket_timeout=self._redis_socket_timeout_seconds(self.config.consumer_block_ms),
         )
-        self.markets = await self._own_task(self._load_markets())
+        self.markets = [m for m in await self._own_task(self._load_markets()) if broker_fed(m)]
         self.logger.info("Connected to Redis and loaded Market sources")
 
         self.consumer = StreamConsumer(
@@ -603,6 +611,8 @@ class IngestionService:
 
     def _add_market(self, market: Dict[str, Any]) -> SymbolRuntimeState | None:
         """Track a Market the service hasn't seen yet; None when it is already tracked."""
+        if not broker_fed(market):
+            return None
         if market["symbol_id"] in self._state_by_id or self.consumer is None:
             return None
         state = SymbolRuntimeState(
