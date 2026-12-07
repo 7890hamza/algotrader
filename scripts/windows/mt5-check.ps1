@@ -18,7 +18,7 @@ if ($term) { Ok "MT5 is open ($($term.MainWindowTitle))" } else { Bad "MT5 is no
 
 Write-Host "`n2) Is the MT5 price bridge running and connected to MT5?"
 try {
-  $h = Invoke-RestMethod "$bridge/health" -TimeoutSec 5
+  $h = Invoke-RestMethod "$bridge/meta/health" -TimeoutSec 5
   $c = $h.components.ctrader.status
   if ($c -eq "up") { Ok "Bridge is up and connected to MT5" } else { Bad "Bridge is running but NOT connected to MT5 (status: $c). MT5 closed, logged out, or algo trading off." }
 } catch { Bad "Bridge not answering on port 8050. Start scripts\windows\mt5-broker.bat." }
