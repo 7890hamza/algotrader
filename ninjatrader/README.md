@@ -41,3 +41,19 @@ own 1-minute series, so it matches on any chart timeframe.
 1. Back up: Tools > Export > NinjaScript Add-On.
 2. Copy `LevelsPlus.cs` to `Documents\NinjaTrader 8\bin\Custom\Indicators\`, compile with F5.
 3. Add **LevelsPlus** to the ES chart. Load 30+ days so 20 full days / sessions exist.
+
+# MTF SDEV (MtfSdev)
+
+`MtfSdev.cs` is AlgoTrader's MTF SDEV for NinjaTrader 8, with the same math and look as the app's
+chart: net change SDEV levels for the running daily, weekly and monthly candles (1H / 4H optional,
+CME day, New York time), PDH / PDL / PWH / PWL with "Hit" arrows, and the day-range bar with
+"50% DR" and % of ADR used. Gold dotted open, green dotted levels, labels right of price
+("D Open", "+0.5", "W +1", "M -1.5"). Checked against the app's Python on 460 days of 1-minute
+bars: every level matches to full precision.
+
+1. Copy `MtfSdev.cs` to `Documents\NinjaTrader 8\bin\Custom\Indicators\`, then NinjaScript
+   Editor, F5. It is a new indicator and doesn't change the others.
+2. Chart: trading hours **CME US Index Futures ETH**; Days to load about 35 (daily), 170 (weekly)
+   or 430 (monthly). A timeframe without enough history isn't drawn yet.
+3. Add **MtfSdev**. Settings: timeframes, levels (0.5 / 1 / 1.5 / 2), lookback (20, monthly 12),
+   stub hours (3), colors.
