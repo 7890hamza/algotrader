@@ -167,3 +167,13 @@ export function candleStats(bar: { o: number; h: number; l: number; c: number },
     ],
   };
 }
+
+/** The Candle tool's four price lines: high and low in grey, open in gold, close in white. */
+export function ohlcMarks(bar: { o: number; h: number; l: number; c: number }): { key: 'H' | 'O' | 'C' | 'L'; price: number; color: string; text: string }[] {
+  return [
+    { key: 'H', price: bar.h, color: '#8b93a1', text: `H ${pts(bar.h)}` },
+    { key: 'O', price: bar.o, color: '#f5c518', text: `O ${pts(bar.o)}` },
+    { key: 'C', price: bar.c, color: '#d1d4dc', text: `C ${pts(bar.c)}` },
+    { key: 'L', price: bar.l, color: '#8b93a1', text: `L ${pts(bar.l)}` },
+  ];
+}

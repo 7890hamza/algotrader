@@ -4,6 +4,7 @@ import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, ISer
 import { cmeClock } from '@/utils/dailyCandle';
 import { getStoredState, setStoredState } from '@/utils/localStorage';
 
+import { drawOhlcLines } from './candleOhlc';
 import type { ManagedSeriesApi } from './ChartManager';
 import {
   BOOKMARK_COLOR, candleStats, COLORS, rangeStats, distToSegment, logicalToTime, magnet, newId, pointValue, rayEnd, timeToLogical, touches, touchInfo, TWO_POINT,
@@ -224,8 +225,11 @@ class DrawingPrimitive implements ISeriesPrimitive<Time> {
     ctx.strokeStyle = sel ? '#f5c518' : tone; ctx.lineWidth = sel ? 2 : 1.4; ctx.setLineDash([3, 3]);
     ctx.strokeRect(box.x0 + 0.5, box.y0 + 0.5, box.x1 - box.x0 - 1, box.y1 - box.y0 - 1);
     ctx.setLineDash([]);
+    const x = this.x(bar.t); const nx = this.x(bar.t + this.barMs);
+    drawOhlcLines(ctx, bar, box.x1, x !== null && nx !== null ? Math.abs(nx - x) : 8, (p) => this.y(p), FONT);
     this.drawLabel(ctx, (box.x0 + box.x1) / 2, box.y0 - 6, 'above', st.lines, tone);
   }
+
 
   /** Dark rounded card of text lines centred on x, sitting above or below y (flips if off-screen). */
   private drawLabel(ctx: CanvasRenderingContext2D, x: number, y: number, side: 'above' | 'below', lines: string[], tone: string): void {

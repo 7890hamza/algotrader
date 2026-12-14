@@ -35,3 +35,12 @@ describe('candle measuring', () => {
     expect(st.lines[2]).toBe('3.0× the last 20 candles (avg 5.00)');
   });
 });
+
+describe('candle OHLC lines', () => {
+  it('gives high, open, close and low with prices and colors', async () => {
+    const { ohlcMarks } = await import('@/utils/chart/drawings');
+    const m = ohlcMarks({ o: 7083.25, h: 7091, l: 7080, c: 7081 });
+    expect(m.map((x) => x.text)).toEqual(['H 7,091.00', 'O 7,083.25', 'C 7,081.00', 'L 7,080.00']);
+    expect(m.find((x) => x.key === 'O')?.color).toBe('#f5c518');
+  });
+});
